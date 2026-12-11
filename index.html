@@ -1,0 +1,1606 @@
+<p class="text-xs text-slate-700 pt-1">Seats: ${found.passengers.map(p => `${p.name} (${found.coachId}-${p.seatNo} ${p.berth})`).join(', ')}</p>
+          </div>
+        `;
+      }
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function switchNav(tab) {
+      if (tab === 'trains') {
+        closeModal('bookings-modal');
+        closeModal('pnr-modal');
+      }
+    }
+
+    /*************************************************************************
+     * 10. CUSTOM LOGO UPLOAD & UTILITIES
+     *************************************************************************/
+    function toggleSettingsMenu() {
+      document.getElementById('settings-menu').classList.toggle('hidden');
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        state.customLogoDataUrl = e.target.result;
+        document.getElementById('default-irctc-svg').classList.add('hidden');
+        const img = document.getElementById('custom-logo-img');
+        img.src = state.customLogoDataUrl;
+        img.classList.remove('hidden');
+        document.getElementById('reset-logo-btn').classList.remove('hidden');
+        document.getElementById('settings-menu').classList.add('hidden');
+        showToast('Custom IRCTC logo applied!', 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetDefaultLogo() {
+      state.customLogoDataUrl = null;
+      document.getElementById('custom-logo-img').classList.add('hidden');
+      document.getElementById('default-irctc-svg').classList.remove('hidden');
+      document.getElementById('reset-logo-btn').classList.add('hidden');
+      document.getElementById('logo-upload-input').value = '';
+      document.getElementById('settings-menu').classList.add('hidden');
+      showToast('Restored default IRCTC SVG emblem.', 'info');
+    }
+
+    function copyCurrentPnr() {
+      if (!state.activeTicketPnr) return;
+      const temp = document.createElement('textarea');
+      temp.value = state.activeTicketPnr;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast(`PNR ${state.activeTicketPnr} copied to clipboard.`, 'success');
+      } catch (err) {
+        showToast('Could not copy PNR.', 'error');
+      }
+      document.body.removeChild(temp);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        info: 'bg-irctc-navy text-white',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center justify-between gap-2 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IRCTC — Next Generation eTicketing System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            irctc: {
+              navy: '#213d77',
+              navyDark: '#162b56',
+              orange: '#fb792b',
+              orangeDark: '#e06319',
+              bg: '#f3f5f9',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #f3f5f9;
+    }
+
+    /* Striped pattern for temporarily locked seats */
+    .seat-locked {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        #fef3c7,
+        #fef3c7 5px,
+        #fde68a 5px,
+        #fde68a 10px
+      );
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    /* Print styling for E-Ticket */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #eticket-printable, #eticket-printable * {
+        visibility: visible;
+      }
+      #eticket-printable {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Top Navigation Bar (IRCTC Branding + Live IST Clock) -->
+  <header class="bg-irctc-navy text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16 sm:h-20">
+        <!-- Brand Logo & Title -->
+        <div class="flex items-center gap-3">
+          <div id="brand-logo-wrapper" class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white p-0.5 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
+            <!-- Authentic Inline SVG Recreation of Official Circular IRCTC Emblem -->
+            <svg id="default-irctc-svg" viewBox="0 0 100 100" class="w-full h-full" xmlns="http://www.w3.org/2000/svg" aria-label="IRCTC Emblem">
+              <circle cx="50" cy="50" r="48" fill="#213d77" />
+              <circle cx="50" cy="50" r="43" fill="none" stroke="#ffffff" stroke-width="2" />
+              <!-- Subtle Wheel Spokes Motif -->
+              <circle cx="50" cy="48" r="24" fill="none" stroke="#3b66b8" stroke-width="1.5" stroke-dasharray="3 3" />
+              <!-- High-Speed Train Silhouette -->
+              <path d="M21 60 C31 32, 58 22, 79 26 C67 34, 57 44, 51 60 Z" fill="#ffffff" />
+              <!-- Signature Orange Ribbon Accent -->
+              <path d="M25 58 C37 40, 57 32, 77 30 C65 38, 53 48, 45 60 Z" fill="#fb792b" />
+              <!-- Curved Railway Tracks -->
+              <path d="M17 66 Q50 56 83 66" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+              <path d="M23 72 Q50 64 77 72" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linecap="round" />
+              <!-- IRCTC Lettering -->
+              <text x="50" y="87" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="13" letter-spacing="1.2">IRCTC</text>
+            </svg>
+            <img id="custom-logo-img" src="" alt="Custom IRCTC Logo" class="hidden w-full h-full object-contain rounded-full" />
+          </div>
+
+          <div class="leading-tight">
+            <div class="flex items-center gap-2">
+              <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">IRCTC</h1>
+              <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider bg-irctc-orange text-white px-2 py-0.5 rounded-full">eTicketing</span>
+            </div>
+            <p class="text-[11px] sm:text-xs text-blue-100 font-medium truncate max-w-[180px] sm:max-w-none">
+              Indian Railway Catering and Tourism Corporation Ltd.
+            </p>
+          </div>
+        </div>
+
+        <!-- Live IST Clock, Navigation Links & Settings -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Live IST Clock Pill -->
+          <div class="hidden md:flex items-center gap-1.5 bg-irctc-navyDark/90 border border-white/15 px-3 py-1.5 rounded-lg text-xs font-mono text-blue-100">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="ist-clock">00:00:00 IST</span>
+          </div>
+
+          <nav class="flex items-center gap-1 sm:gap-2">
+            <button onclick="switchNav('trains')" id="nav-trains" class="px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white/15 text-white transition">
+              Trains
+            </button>
+            <button onclick="openPnrModal()" id="nav-pnr" class="px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-blue-100 hover:bg-white/10 hover:text-white transition">
+              PNR Status
+            </button>
+            <button onclick="openMyBookingsModal()" id="nav-bookings" class="relative px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-blue-100 hover:bg-white/10 hover:text-white transition flex items-center gap-1.5">
+              <span>My Bookings</span>
+              <span id="bookings-badge" class="bg-irctc-orange text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">1</span>
+            </button>
+
+            <!-- Subtle Settings Menu (Custom Logo Uploader) -->
+            <div class="relative ml-0.5">
+              <button onclick="toggleSettingsMenu()" id="settings-btn" title="Brand & Logo Settings" class="p-2 rounded-lg text-blue-100 hover:bg-white/10 hover:text-white transition" aria-label="Settings">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </button>
+              <div id="settings-menu" class="hidden absolute right-0 mt-2 w-64 bg-white text-slate-800 rounded-xl shadow-xl border border-slate-200 p-3 z-50">
+                <p class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Brand Customization</p>
+                <label for="logo-upload-input" class="flex items-center gap-2 w-full px-3 py-2 text-sm font-medium text-irctc-navy bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer transition">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                  </svg>
+                  <span>Upload Exact IRCTC Logo</span>
+                </label>
+                <input id="logo-upload-input" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden" onchange="handleLogoUpload(event)" />
+                <button id="reset-logo-btn" onclick="resetDefaultLogo()" class="hidden mt-2 w-full px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition text-left">
+                  Restore Default IRCTC SVG
+                </button>
+                <p class="text-[11px] text-slate-400 mt-2 leading-snug">
+                  Swap in a local PNG/SVG emblem to display it in the header and printable E-Ticket.
+                </p>
+              </div>
+            </div>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- 1. Journey Search & Filter Bar -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-irctc-navy flex items-center gap-2">
+            <svg class="w-5 h-5 text-irctc-orange" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            Book Train Ticket — Segment Search
+          </h2>
+          <p class="text-xs text-slate-500">Multi-stop segment engine: seats booked on non-overlapping legs automatically open up for your journey.</p>
+        </div>
+        <div class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full self-start sm:self-auto">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          Live Segment Engine Active
+        </div>
+      </div>
+
+      <!-- Search Controls Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+        <!-- From Station -->
+        <div class="lg:col-span-3">
+          <label for="from-station" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">From Station</label>
+          <select id="from-station" onchange="handleRouteChange()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-irctc-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-irctc-navy/20 transition"></select>
+        </div>
+
+        <!-- Swap Stations Button -->
+        <div class="lg:col-span-1 flex justify-center">
+          <button type="button" onclick="swapStations()" title="Swap Origin & Destination" class="w-full sm:w-10 h-10 rounded-xl border border-slate-300 bg-slate-50 hover:bg-irctc-navy hover:text-white hover:border-irctc-navy text-irctc-navy flex items-center justify-center transition shadow-2xs" aria-label="Swap stations">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- To Station -->
+        <div class="lg:col-span-3">
+          <label for="to-station" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">To Station</label>
+          <select id="to-station" onchange="handleRouteChange()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-irctc-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-irctc-navy/20 transition"></select>
+        </div>
+
+        <!-- Journey Date -->
+        <div class="lg:col-span-2">
+          <label for="travel-date" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Journey Date</label>
+          <input id="travel-date" type="date" onchange="handleRouteChange()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-irctc-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-irctc-navy/20 transition" />
+        </div>
+
+        <!-- Quota Selector -->
+        <div class="lg:col-span-1.5 sm:col-span-1">
+          <label for="quota-select" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Quota</label>
+          <select id="quota-select" onchange="handleFilterChange()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-irctc-navy focus:bg-white focus:outline-none transition">
+            <option value="GENERAL">General (GN)</option>
+            <option value="LADIES">Ladies (LD)</option>
+            <option value="TATKAL">Tatkal (TQ)</option>
+          </select>
+        </div>
+
+        <!-- Class Filter -->
+        <div class="lg:col-span-1.5 sm:col-span-1">
+          <label for="class-filter" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Class</label>
+          <select id="class-filter" onchange="handleFilterChange()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-irctc-navy focus:bg-white focus:outline-none transition">
+            <option value="ALL">All Classes</option>
+            <option value="3AC">3AC Tier</option>
+            <option value="2AC">2AC Tier</option>
+            <option value="SL">Sleeper (SL)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Visual Route & Segment Occupancy Strip -->
+      <div class="mt-4 pt-4 border-t border-slate-100">
+        <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <span>Route & Segment Occupancy Corridor</span>
+          <span id="corridor-distance-label" class="text-irctc-navy">701 km • 4 Segments</span>
+        </div>
+        <div id="route-strip" class="flex items-center justify-between gap-1 overflow-x-auto pb-1"></div>
+      </div>
+    </section>
+
+    <!-- 2. Available Trains List with Live Class Availability Badges -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">
+          Available Trains (<span id="train-count">3</span>) — Select a Train & Class
+        </h3>
+        <span class="text-xs text-slate-500 hidden sm:inline">Click any class badge or "Select Seats" to open its live coach map</span>
+      </div>
+      <div id="trains-list" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Rendered dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- 3. Interactive Coach Map (Left) + Passenger & Fare Summary (Right) -->
+    <div id="seat-selection-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left Column: Coach Selector & Interactive Seat Map -->
+      <section class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <!-- Coach Tabs Header -->
+        <div class="bg-slate-50 border-b border-slate-200 p-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-base font-bold text-irctc-navy" id="selected-train-title">12728 — Godavari Express</h3>
+                <span id="active-quota-badge" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-100 text-irctc-navy">GENERAL</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5" id="selected-segment-subtitle">Secunderabad Jn (SC) → Visakhapatnam (VSKP)</p>
+            </div>
+            <!-- Coach Tabs -->
+            <div id="coach-tabs" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <!-- Legend & Stats Bar -->
+          <div class="mt-4 pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+              <span class="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span class="w-4 h-4 rounded bg-white border-2 border-emerald-500 inline-block"></span>
+                Available (<span id="stat-available" class="font-bold text-emerald-700">0</span>)
+              </span>
+              <span class="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span class="w-4 h-4 rounded bg-irctc-orange border border-irctc-orangeDark inline-block"></span>
+                Selected (<span id="stat-selected" class="font-bold text-irctc-orange">0</span>)
+              </span>
+              <span class="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span class="w-4 h-4 rounded seat-locked border border-amber-400 inline-block"></span>
+                Locked (<span id="stat-locked" class="font-bold text-amber-700">0</span>)
+              </span>
+              <span class="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span class="w-4 h-4 rounded bg-slate-200 border border-slate-300 inline-block"></span>
+                Booked (<span id="stat-booked" class="font-bold text-slate-600">0</span>)
+              </span>
+            </div>
+            <span class="text-[11px] font-semibold text-irctc-navy bg-blue-50 px-2.5 py-1 rounded-full">
+              Hover booked seats to inspect occupied segments
+            </span>
+          </div>
+        </div>
+
+        <!-- Coach Interior Container -->
+        <div class="p-4 sm:p-6 bg-slate-50/50">
+          <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3 px-2">
+            <span class="flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-irctc-navy"></span>
+              Coach Entry / Washroom
+            </span>
+            <span id="coach-layout-label">3AC — 9 Bays (72 Berths)</span>
+            <span class="hidden sm:inline">Side Berths →</span>
+          </div>
+
+          <!-- Interactive Bays Grid -->
+          <div id="coach-map" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Booking Summary & Checkout Panel -->
+      <aside class="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden lg:sticky lg:top-24">
+        <!-- Summary Header -->
+        <div class="bg-irctc-navy text-white px-5 py-4 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold">Passenger & Fare Summary</h3>
+            <p class="text-xs text-blue-200" id="summary-coach-info">Coach B1 • 3AC Tier</p>
+          </div>
+          <!-- 5-Minute Seat Lock Countdown Timer -->
+          <div id="lock-timer-badge" class="hidden flex items-center gap-1.5 bg-amber-400/20 border border-amber-300/40 text-amber-200 px-2.5 py-1 rounded-lg text-xs font-bold">
+            <svg class="w-3.5 h-3.5 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Locked: <span id="lock-timer-text">05:00</span></span>
+          </div>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <!-- Selected Seats Chips -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Selected Seats (Max 6)</span>
+              <button id="clear-selection-btn" onclick="clearSelectedSeats()" class="hidden text-xs font-semibold text-red-600 hover:underline">
+                Clear All
+              </button>
+            </div>
+            <div id="selected-seats-list" class="flex flex-wrap gap-2">
+              <p class="text-xs text-slate-400 italic py-2">Click any available seat on the coach map to lock it for 5 minutes.</p>
+            </div>
+          </div>
+
+          <!-- Dynamic Passenger Input Fields -->
+          <div id="passenger-form-section" class="hidden space-y-3 border-t border-slate-100 pt-4">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Passenger Details</h4>
+            <div id="passenger-inputs-container" class="space-y-3 max-h-64 overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Fare Breakdown -->
+          <div class="border-t border-slate-100 pt-4 space-y-2 text-xs sm:text-sm">
+            <div class="flex justify-between text-slate-600">
+              <span>Base Fare (<span id="fare-pax-count">0</span> pax)</span>
+              <span class="font-semibold" id="fare-base">₹0</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>Reservation & Superfast Charge</span>
+              <span class="font-semibold" id="fare-charges">₹0</span>
+            </div>
+            <div class="flex justify-between text-slate-600" id="tatkal-row" style="display:none;">
+              <span>Tatkal Surge Charge</span>
+              <span class="font-semibold text-amber-700" id="fare-tatkal">₹0</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>GST (5% AC / 0% SL)</span>
+              <span class="font-semibold" id="fare-gst">₹0</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>IRCTC Convenience Fee</span>
+              <span class="font-semibold" id="fare-conv">₹0</span>
+            </div>
+            <div class="flex justify-between text-base font-extrabold text-irctc-navy pt-2 border-t border-dashed border-slate-200">
+              <span>Total Payable</span>
+              <span id="fare-total">₹0</span>
+            </div>
+          </div>
+
+          <!-- Book & Pay Now Button -->
+          <button id="book-now-btn" onclick="handleBookingSubmit()" disabled class="w-full py-3 px-4 rounded-xl font-bold text-sm text-white bg-irctc-orange hover:bg-irctc-orangeDark disabled:bg-slate-300 disabled:cursor-not-allowed shadow-sm transition flex items-center justify-center gap-2">
+            <span>Book & Pay Now</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+            </svg>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p>© 2026 IRCTC eTicketing System — Interactive Segment-Based Train Seat Selection.</p>
+      <p>Berth Codes: <strong>LB</strong> Lower • <strong>MB</strong> Middle • <strong>UB</strong> Upper • <strong>SL</strong> Side Lower • <strong>SU</strong> Side Upper</p>
+    </div>
+  </footer>
+
+  <!-- E-Ticket Confirmation Modal -->
+  <div id="eticket-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div id="eticket-printable" class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 my-auto">
+      <!-- Ticket Header -->
+      <div class="bg-irctc-navy text-white px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div id="ticket-logo-slot" class="w-10 h-10 rounded-full bg-white p-0.5 flex items-center justify-center shrink-0 overflow-hidden"></div>
+          <div>
+            <h3 class="text-lg font-extrabold tracking-tight">IRCTC Electronic Reservation Slip (ERS)</h3>
+            <p class="text-xs text-blue-200">Confirmed E-Ticket • Valid with Govt. Photo ID</p>
+          </div>
+        </div>
+        <button onclick="closeModal('eticket-modal')" class="no-print p-1.5 rounded-lg text-blue-200 hover:bg-white/10 hover:text-white transition" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Ticket Body -->
+      <div id="eticket-body" class="p-6 space-y-5"></div>
+
+      <!-- Ticket Footer Actions -->
+      <div class="no-print bg-slate-50 px-6 py-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <button onclick="copyCurrentPnr()" class="px-4 py-2 rounded-xl text-xs font-bold text-irctc-navy bg-blue-50 hover:bg-blue-100 border border-blue-200 transition">
+          Copy PNR Number
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="window.print()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-irctc-navy hover:bg-irctc-navyDark transition flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            Download / Print E-Ticket
+          </button>
+          <button onclick="closeModal('eticket-modal')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 transition">
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- My Bookings Modal -->
+  <div id="bookings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
+      <div class="bg-irctc-navy text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold">My Bookings</h3>
+          <p class="text-xs text-blue-200">View confirmed E-Tickets and PNR details</p>
+        </div>
+        <button onclick="closeModal('bookings-modal')" class="p-1.5 rounded-lg text-blue-200 hover:bg-white/10 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="my-bookings-list" class="p-6 space-y-4 overflow-y-auto flex-1 bg-slate-50"></div>
+    </div>
+  </div>
+
+  <!-- PNR Status Lookup Modal -->
+  <div id="pnr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+      <div class="bg-irctc-navy text-white px-6 py-4 flex items-center justify-between">
+        <h3 class="text-base font-bold">PNR Status Enquiry</h3>
+        <button onclick="closeModal('pnr-modal')" class="p-1.5 rounded-lg text-blue-200 hover:bg-white/10 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div>
+          <label for="pnr-input" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Enter 10-Digit PNR Number</label>
+          <div class="flex gap-2">
+            <input id="pnr-input" type="text" maxlength="10" placeholder="e.g. 4218905631" class="flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold tracking-wider focus:border-irctc-navy focus:outline-none focus:ring-2 focus:ring-irctc-navy/20" />
+            <button onclick="lookupPnr()" class="px-4 py-2.5 rounded-xl bg-irctc-orange hover:bg-irctc-orangeDark text-white text-sm font-bold transition">
+              Check
+            </button>
+          </div>
+        </div>
+        <div id="pnr-result" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Logic -->
+  <script>
+    /*************************************************************************
+     * 1. MASTER DATA: STATIONS, TRAINS, COACHES & PRE-POPULATED RESERVATIONS
+     *************************************************************************/
+    const STATIONS = [
+      { index: 0, code: 'SC', name: 'Secunderabad Jn', km: 0 },
+      { index: 1, code: 'KZJ', name: 'Kazipet Jn', km: 132 },
+      { index: 2, code: 'BZA', name: 'Vijayawada Jn', km: 351 },
+      { index: 3, code: 'RJY', name: 'Rajahmundry', km: 500 },
+      { index: 4, code: 'VSKP', name: 'Visakhapatnam', km: 701 },
+    ];
+
+    const TRAINS = [
+      {
+        id: '12728',
+        name: 'Godavari Express',
+        type: 'Superfast',
+        dep: '17:15',
+        arr: '05:35',
+        duration: '12h 20m',
+        runsOn: 'Daily',
+      },
+      {
+        id: '12704',
+        name: 'Falaknuma Express',
+        type: 'Superfast',
+        dep: '15:55',
+        arr: '03:50',
+        duration: '11h 55m',
+        runsOn: 'Daily',
+      },
+      {
+        id: '20806',
+        name: 'AP Express',
+        type: 'AC / SF',
+        dep: '21:15',
+        arr: '08:10',
+        duration: '10h 55m',
+        runsOn: 'Daily',
+      }
+    ];
+
+    const COACHES = [
+      { id: 'B1', label: 'B1', cls: '3AC', fullName: '3AC Tier', bays: 9, seatsPerBay: 8, basePerStop: 245, resCharge: 40, sfCharge: 45, tatkalCharge: 300, gstRate: 0.05, convFee: 35.4 },
+      { id: 'B2', label: 'B2', cls: '3AC', fullName: '3AC Tier', bays: 9, seatsPerBay: 8, basePerStop: 245, resCharge: 40, sfCharge: 45, tatkalCharge: 300, gstRate: 0.05, convFee: 35.4 },
+      { id: 'A1', label: 'A1', cls: '2AC', fullName: '2AC Tier', bays: 8, seatsPerBay: 6, basePerStop: 375, resCharge: 50, sfCharge: 45, tatkalCharge: 400, gstRate: 0.05, convFee: 35.4 },
+      { id: 'S1', label: 'S1', cls: 'SL', fullName: 'Sleeper', bays: 9, seatsPerBay: 8, basePerStop: 95, resCharge: 20, sfCharge: 30, tatkalCharge: 125, gstRate: 0, convFee: 17.7 },
+    ];
+
+    // Segment-based reservations:
+    // Seat 14 in B1 (12728) is booked SC(0) -> BZA(2).
+    // Searching SC -> VSKP marks Seat 14 BOOKED ("Booked: SC → BZA"),
+    // while searching BZA -> VSKP marks Seat 14 AVAILABLE!
+    const reservations = [
+      // Train 12728 - Coach B1
+      { trainId: '12728', coachId: 'B1', seatNo: 14, fromIdx: 0, toIdx: 2, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 1, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 2, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 4, fromIdx: 0, toIdx: 3, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 7, fromIdx: 0, toIdx: 2, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 9, fromIdx: 2, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 12, fromIdx: 1, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 15, fromIdx: 0, toIdx: 4, status: 'locked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 16, fromIdx: 0, toIdx: 4, status: 'locked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 21, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 24, fromIdx: 0, toIdx: 1, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 33, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 41, fromIdx: 1, toIdx: 3, status: 'booked' },
+      { trainId: '12728', coachId: 'B1', seatNo: 50, fromIdx: 0, toIdx: 4, status: 'booked' },
+
+      // Train 12728 - Coach B2
+      { trainId: '12728', coachId: 'B2', seatNo: 3, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'B2', seatNo: 8, fromIdx: 0, toIdx: 2, status: 'booked' },
+      { trainId: '12728', coachId: 'B2', seatNo: 14, fromIdx: 0, toIdx: 2, status: 'booked' },
+      { trainId: '12728', coachId: 'B2', seatNo: 19, fromIdx: 0, toIdx: 4, status: 'locked' },
+
+      // Train 12728 - Coach A1
+      { trainId: '12728', coachId: 'A1', seatNo: 1, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'A1', seatNo: 2, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'A1', seatNo: 7, fromIdx: 0, toIdx: 2, status: 'booked' },
+      { trainId: '12728', coachId: 'A1', seatNo: 12, fromIdx: 0, toIdx: 4, status: 'locked' },
+
+      // Train 12728 - Coach S1
+      { trainId: '12728', coachId: 'S1', seatNo: 1, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'S1', seatNo: 5, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'S1', seatNo: 14, fromIdx: 0, toIdx: 2, status: 'booked' },
+      { trainId: '12728', coachId: 'S1', seatNo: 22, fromIdx: 2, toIdx: 4, status: 'booked' },
+      { trainId: '12728', coachId: 'S1', seatNo: 28, fromIdx: 0, toIdx: 4, status: 'locked' },
+
+      // Train 12704 (Falaknuma Express)
+      { trainId: '12704', coachId: 'B1', seatNo: 4, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12704', coachId: 'B1', seatNo: 14, fromIdx: 0, toIdx: 2, status: 'booked' },
+      { trainId: '12704', coachId: 'B1', seatNo: 18, fromIdx: 0, toIdx: 4, status: 'locked' },
+      { trainId: '12704', coachId: 'A1', seatNo: 3, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '12704', coachId: 'S1', seatNo: 10, fromIdx: 0, toIdx: 3, status: 'booked' },
+
+      // Train 20806 (AP Express)
+      { trainId: '20806', coachId: 'B1', seatNo: 6, fromIdx: 0, toIdx: 4, status: 'booked' },
+      { trainId: '20806', coachId: 'B1', seatNo: 14, fromIdx: 0, toIdx: 2, status: 'booked' },
+      { trainId: '20806', coachId: 'A1', seatNo: 9, fromIdx: 0, toIdx: 4, status: 'locked' },
+      { trainId: '20806', coachId: 'S1', seatNo: 2, fromIdx: 0, toIdx: 4, status: 'booked' },
+    ];
+
+    /*************************************************************************
+     * 2. APPLICATION STATE
+     *************************************************************************/
+    const state = {
+      trainId: '12728',
+      coachId: 'B1',
+      fromIdx: 0, // SC
+      toIdx: 4,   // VSKP
+      travelDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+      quota: 'GENERAL',
+      classFilter: 'ALL',
+      selectedSeats: [], // Array of { seatNo, berth }
+      passengerData: {}, // Keyed by seatNo -> { name, age, gender }
+      lockSecondsRemaining: 0,
+      lockInterval: null,
+      customLogoDataUrl: null,
+      activeTicketPnr: null,
+      myBookings: [
+        {
+          pnr: '4218905631',
+          trainId: '12728',
+          trainName: 'Godavari Express',
+          coachId: 'B1',
+          cls: '3AC',
+          quota: 'GENERAL',
+          from: STATIONS[0],
+          to: STATIONS[2],
+          date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+          passengers: [
+            { name: 'Ramesh Kumar', age: 34, gender: 'M', seatNo: 14, berth: 'MB' }
+          ],
+          totalFare: 641,
+          bookedAt: 'Sample Pre-Booked Ticket'
+        }
+      ]
+    };
+
+    /*************************************************************************
+     * 3. INITIALIZATION & LIVE IST CLOCK
+     *************************************************************************/
+    document.addEventListener('DOMContentLoaded', () => {
+      populateStationDropdowns();
+      document.getElementById('travel-date').value = state.travelDate;
+      startIstClock();
+      renderAll();
+
+      // Close settings menu when clicking outside
+      document.addEventListener('click', (e) => {
+        const menu = document.getElementById('settings-menu');
+        const btn = document.getElementById('settings-btn');
+        if (!menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) {
+          menu.classList.add('hidden');
+        }
+      });
+    });
+
+    function startIstClock() {
+      const updateClock = () => {
+        const now = new Date();
+        const istTime = now.toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour12: false,
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+        const el = document.getElementById('ist-clock');
+        if (el) el.textContent = `${istTime} IST`;
+      };
+      updateClock();
+      setInterval(updateClock, 1000);
+    }
+
+    function populateStationDropdowns() {
+      const fromEl = document.getElementById('from-station');
+      const toEl = document.getElementById('to-station');
+
+      fromEl.innerHTML = STATIONS.map(s => `<option value="${s.index}">${s.name} (${s.code})</option>`).join('');
+      toEl.innerHTML = STATIONS.map(s => `<option value="${s.index}">${s.name} (${s.code})</option>`).join('');
+
+      fromEl.value = state.fromIdx;
+      toEl.value = state.toIdx;
+    }
+
+    /*************************************************************************
+     * 4. SEGMENT AVAILABILITY ENGINE
+     *************************************************************************/
+    /**
+     * Checks whether a seat is available, booked, or locked for [reqFrom, reqTo].
+     * Also returns the overlapping segment string (e.g., "SC → BZA") for hover tooltips.
+     */
+    function getSeatInfo(trainId, coachId, seatNo, reqFrom, reqTo) {
+      let lockedInfo = null;
+      for (const r of reservations) {
+        if (r.trainId === trainId && r.coachId === coachId && r.seatNo === seatNo) {
+          if (r.fromIdx < reqTo && r.toIdx > reqFrom) {
+            const segLabel = `${STATIONS[r.fromIdx].code} → ${STATIONS[r.toIdx].code}`;
+            if (r.status === 'booked') {
+              return { status: 'booked', segment: segLabel };
+            }
+            if (r.status === 'locked') {
+              lockedInfo = { status: 'locked', segment: segLabel };
+            }
+          }
+        }
+      }
+      return lockedInfo || { status: 'available', segment: null };
+    }
+
+    function getBerthType(seatNo, cls) {
+      if (cls === '2AC') {
+        const map2AC = ['LB', 'UB', 'LB', 'UB', 'SL', 'SU'];
+        return map2AC[(seatNo - 1) % 6];
+      }
+      const map3AC = ['LB', 'MB', 'UB', 'LB', 'MB', 'UB', 'SL', 'SU'];
+      return map3AC[(seatNo - 1) % 8];
+    }
+
+    function countAvailableForClass(trainId, cls) {
+      const matchingCoaches = COACHES.filter(c => c.cls === cls);
+      let count = 0;
+      for (const c of matchingCoaches) {
+        const total = c.bays * c.seatsPerBay;
+        for (let s = 1; s <= total; s++) {
+          if (getSeatInfo(trainId, c.id, s, state.fromIdx, state.toIdx).status === 'available') {
+            count++;
+          }
+        }
+      }
+      return count;
+    }
+
+    /*************************************************************************
+     * 5. ROUTE, SWAP, QUOTA, CLASS & TRAIN HANDLERS
+     *************************************************************************/
+    function handleRouteChange() {
+      const newFrom = parseInt(document.getElementById('from-station').value, 10);
+      const newTo = parseInt(document.getElementById('to-station').value, 10);
+      const newDate = document.getElementById('travel-date').value;
+
+      if (newFrom >= newTo) {
+        showToast('Destination station must be downstream of Origin station.', 'error');
+        document.getElementById('from-station').value = state.fromIdx;
+        document.getElementById('to-station').value = state.toIdx;
+        return;
+      }
+
+      state.fromIdx = newFrom;
+      state.toIdx = newTo;
+      if (newDate) state.travelDate = newDate;
+
+      if (state.selectedSeats.length > 0) {
+        clearSelectedSeats(false);
+        showToast('Segment updated — live seat availability recalculated.', 'info');
+      }
+      renderAll();
+    }
+
+    function swapStations() {
+      // Because trains run along the SC -> VSKP corridor, if swapping makes from > to,
+      // gracefully inform the user or invert if valid.
+      const prevFrom = state.fromIdx;
+      const prevTo = state.toIdx;
+      if (prevTo < prevFrom) {
+        state.fromIdx = prevTo;
+        state.toIdx = prevFrom;
+      } else {
+        showToast('This corridor runs SC → VSKP. Pick an earlier From station to reverse segment.', 'info');
+        return;
+      }
+      document.getElementById('from-station').value = state.fromIdx;
+      document.getElementById('to-station').value = state.toIdx;
+      renderAll();
+    }
+
+    function handleFilterChange() {
+      state.quota = document.getElementById('quota-select').value;
+      state.classFilter = document.getElementById('class-filter').value;
+
+      if (state.classFilter !== 'ALL') {
+        const matchingCoach = COACHES.find(c => c.cls === state.classFilter);
+        if (matchingCoach && matchingCoach.id !== state.coachId) {
+          state.coachId = matchingCoach.id;
+          clearSelectedSeats(false);
+        }
+      }
+      renderAll();
+    }
+
+    function selectTrainAndClass(trainId, cls = null, scrollToMap = true) {
+      state.trainId = trainId;
+      if (cls) {
+        const coachForClass = COACHES.find(c => c.cls === cls);
+        if (coachForClass) state.coachId = coachForClass.id;
+      }
+      clearSelectedSeats(false);
+      renderAll();
+      if (scrollToMap) {
+        document.getElementById('seat-selection-workspace').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function selectCoach(coachId) {
+      if (state.coachId === coachId) return;
+      state.coachId = coachId;
+      clearSelectedSeats(false);
+      renderAll();
+    }
+
+    /*************************************************************************
+     * 6. RENDERING FUNCTIONS
+     *************************************************************************/
+    function renderAll() {
+      renderRouteStrip();
+      renderTrainsList();
+      renderCoachTabs();
+      renderCoachMap();
+      renderBookingSummary();
+      document.getElementById('bookings-badge').textContent = state.myBookings.length;
+    }
+
+    function renderRouteStrip() {
+      const strip = document.getElementById('route-strip');
+      const fromSt = STATIONS[state.fromIdx];
+      const toSt = STATIONS[state.toIdx];
+      const dist = toSt.km - fromSt.km;
+      const segs = state.toIdx - state.fromIdx;
+      document.getElementById('corridor-distance-label').textContent = `${dist} km • ${segs} Segment${segs > 1 ? 's' : ''}`;
+
+      strip.innerHTML = STATIONS.map((s, idx) => {
+        const inSegment = idx >= state.fromIdx && idx <= state.toIdx;
+        const isEndpoint = idx === state.fromIdx || idx === state.toIdx;
+        return `
+          <div class="flex items-center flex-1 min-w-[95px]">
+            <div class="flex flex-col items-center">
+              <div class="w-3.5 h-3.5 rounded-full border-2 ${isEndpoint ? 'bg-irctc-orange border-irctc-orange ring-4 ring-orange-100' : inSegment ? 'bg-irctc-navy border-irctc-navy' : 'bg-white border-slate-300'}"></div>
+              <span class="text-[11px] font-bold mt-1 ${inSegment ? 'text-irctc-navy' : 'text-slate-400'}">${s.code}</span>
+              <span class="text-[10px] text-slate-400 hidden sm:block truncate max-w-[95px]">${s.name.split(' ')[0]} (${s.km}km)</span>
+            </div>
+            ${idx < STATIONS.length - 1 ? `<div class="h-0.5 flex-1 mx-1.5 -mt-5 ${idx >= state.fromIdx && idx < state.toIdx ? 'bg-irctc-navy' : 'bg-slate-200'}"></div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const train = TRAINS.find(t => t.id === state.trainId);
+      document.getElementById('selected-train-title').textContent = `${train.id} — ${train.name}`;
+      document.getElementById('active-quota-badge').textContent = state.quota;
+      document.getElementById('selected-segment-subtitle').textContent = `${fromSt.name} (${fromSt.code}) → ${toSt.name} (${toSt.code}) • ${state.travelDate}`;
+    }
+
+    function renderTrainsList() {
+      const container = document.getElementById('trains-list');
+      const classesToShow = state.classFilter === 'ALL' ? ['3AC', '2AC', 'SL'] : [state.classFilter];
+      document.getElementById('train-count').textContent = TRAINS.length;
+
+      container.innerHTML = TRAINS.map(t => {
+        const isSelectedTrain = t.id === state.trainId;
+        const classBadges = classesToShow.map(cls => {
+          const avail = countAvailableForClass(t.id, cls);
+          return `
+            <button
+              type="button"
+              onclick="selectTrainAndClass('${t.id}', '${cls}', true)"
+              class="flex-1 text-left px-2.5 py-1.5 rounded-lg border transition ${
+                isSelectedTrain && COACHES.find(c => c.id === state.coachId)?.cls === cls
+                  ? 'bg-orange-50 border-irctc-orange text-irctc-navy'
+                  : 'bg-slate-50 border-slate-200 hover:border-irctc-navy'
+              }"
+            >
+              <div class="flex items-center justify-between text-[11px] font-bold">
+                <span>${cls}</span>
+                <span class="${avail > 0 ? 'text-emerald-700' : 'text-red-600'}">AVL ${avail}</span>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-white rounded-2xl border-2 p-4 transition shadow-2xs flex flex-col justify-between ${
+            isSelectedTrain ? 'border-irctc-navy ring-2 ring-irctc-navy/10' : 'border-slate-200 hover:border-slate-300'
+          }">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-[11px] font-extrabold text-irctc-orange uppercase tracking-wider">${t.id} • ${t.type}</span>
+                  <h4 class="text-base font-extrabold text-irctc-navy">${t.name}</h4>
+                </div>
+                <span class="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${t.runsOn}</span>
+              </div>
+
+              <div class="flex items-center justify-between text-xs text-slate-600 my-3 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                <div>
+                  <span class="font-extrabold text-slate-800">${t.dep}</span>
+                  <span class="text-[11px] text-slate-400 block">${STATIONS[state.fromIdx].code}</span>
+                </div>
+                <div class="text-center">
+                  <span class="text-[10px] font-semibold text-slate-400">${t.duration}</span>
+                  <div class="w-14 h-px bg-slate-300 my-0.5"></div>
+                </div>
+                <div class="text-right">
+                  <span class="font-extrabold text-slate-800">${t.arr}</span>
+                  <span class="text-[11px] text-slate-400 block">${STATIONS[state.toIdx].code}</span>
+                </div>
+              </div>
+
+              <div class="flex gap-1.5 mb-3">
+                ${classBadges}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onclick="selectTrainAndClass('${t.id}', null, true)"
+              class="w-full py-2 px-3 rounded-xl text-xs font-bold transition ${
+                isSelectedTrain
+                  ? 'bg-irctc-navy text-white'
+                  : 'bg-blue-50 text-irctc-navy hover:bg-irctc-navy hover:text-white'
+              }"
+            >
+              ${isSelectedTrain ? '✓ Viewing Seat Map' : 'Select Seats'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCoachTabs() {
+      const container = document.getElementById('coach-tabs');
+      const visibleCoaches = state.classFilter === 'ALL'
+        ? COACHES
+        : COACHES.filter(c => c.cls === state.classFilter);
+
+      container.innerHTML = visibleCoaches.map(c => {
+        const active = c.id === state.coachId;
+        const totalSeats = c.bays * c.seatsPerBay;
+        let avail = 0;
+        for (let s = 1; s <= totalSeats; s++) {
+          if (getSeatInfo(state.trainId, c.id, s, state.fromIdx, state.toIdx).status === 'available') avail++;
+        }
+        return `
+          <button onclick="selectCoach('${c.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+            active
+              ? 'bg-irctc-navy text-white border-irctc-navy shadow-sm'
+              : 'bg-white text-slate-700 border-slate-300 hover:border-irctc-navy'
+          }">
+            <span>${c.label} - ${c.cls}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-full ${active ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700'}">${avail}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderCoachMap() {
+      const coach = COACHES.find(c => c.id === state.coachId);
+      const mapEl = document.getElementById('coach-map');
+      const totalSeats = coach.bays * coach.seatsPerBay;
+
+      document.getElementById('coach-layout-label').textContent = `${coach.cls} — ${coach.bays} Bays (${totalSeats} Berths)`;
+      document.getElementById('summary-coach-info').textContent = `Coach ${coach.label} • ${coach.fullName} (${state.quota})`;
+
+      let countAvail = 0, countBooked = 0, countLocked = 0;
+      let html = '';
+
+      for (let b = 0; b < coach.bays; b++) {
+        const base = b * coach.seatsPerBay;
+
+        const seatBtn = (seatNo) => {
+          const berth = getBerthType(seatNo, coach.cls);
+          const info = getSeatInfo(state.trainId, coach.id, seatNo, state.fromIdx, state.toIdx);
+          const isSelected = state.selectedSeats.some(s => s.seatNo === seatNo);
+
+          if (info.status === 'booked') countBooked++;
+          else if (info.status === 'locked') countLocked++;
+          else countAvail++;
+
+          let clsStyle = '';
+          let disabledAttr = '';
+          let tooltip = `Seat ${seatNo} (${berth}) — Available`;
+
+          if (info.status === 'booked') {
+            clsStyle = 'bg-slate-200 text-slate-400 border-slate-300 cursor-not-allowed';
+            disabledAttr = 'disabled';
+            tooltip = `Seat ${seatNo} (${berth}) — Booked: ${info.segment}`;
+          } else if (info.status === 'locked') {
+            clsStyle = 'seat-locked text-amber-800 border-amber-400 cursor-not-allowed';
+            disabledAttr = 'disabled';
+            tooltip = `Seat ${seatNo} (${berth}) — Temporarily Locked (${info.segment})`;
+          } else if (isSelected) {
+            clsStyle = 'bg-irctc-orange text-white border-irctc-orangeDark shadow-sm ring-2 ring-orange-200 scale-[1.03]';
+            tooltip = `Seat ${seatNo} (${berth}) — Selected by you`;
+          } else {
+            clsStyle = 'bg-white text-emerald-800 border-emerald-500 hover:bg-emerald-50 hover:shadow-sm cursor-pointer';
+          }
+
+          return `
+            <button
+              type="button"
+              ${disabledAttr}
+              onclick="toggleSeat(${seatNo}, '${berth}')"
+              title="${tooltip}"
+              class="h-12 sm:h-13 rounded-lg border-2 flex flex-col items-center justify-center transition-all select-none ${clsStyle}"
+            >
+              <span class="text-xs sm:text-sm font-extrabold leading-none">${seatNo}</span>
+              <span class="text-[9px] sm:text-[10px] font-bold opacity-85 mt-0.5">${berth}</span>
+            </button>
+          `;
+        };
+
+        if (coach.cls === '2AC') {
+          html += `
+            <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Bay ${b + 1}</span>
+                <span class="text-[10px] text-slate-400">Seats ${base + 1}–${base + 6}</span>
+              </div>
+              <div class="grid grid-cols-12 gap-2 items-center">
+                <div class="col-span-7 grid grid-cols-2 gap-2">
+                  ${seatBtn(base + 1)}
+                  ${seatBtn(base + 2)}
+                  ${seatBtn(base + 3)}
+                  ${seatBtn(base + 4)}
+                </div>
+                <div class="col-span-2 flex flex-col items-center justify-center h-full border-x border-dashed border-slate-200 py-2">
+                  <span class="text-[9px] font-bold uppercase tracking-widest text-slate-300 -rotate-90">Aisle</span>
+                </div>
+                <div class="col-span-3 grid grid-cols-1 gap-2">
+                  ${seatBtn(base + 5)}
+                  ${seatBtn(base + 6)}
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Bay ${b + 1}</span>
+                <span class="text-[10px] text-slate-400">Seats ${base + 1}–${base + 8}</span>
+              </div>
+              <div class="grid grid-cols-12 gap-2 items-center">
+                <div class="col-span-8 grid grid-cols-3 gap-1.5 sm:gap-2">
+                  ${seatBtn(base + 1)}
+                  ${seatBtn(base + 2)}
+                  ${seatBtn(base + 3)}
+                  ${seatBtn(base + 4)}
+                  ${seatBtn(base + 5)}
+                  ${seatBtn(base + 6)}
+                </div>
+                <div class="col-span-1 flex flex-col items-center justify-center h-full border-x border-dashed border-slate-200 py-2">
+                  <span class="text-[9px] font-bold uppercase tracking-widest text-slate-300 -rotate-90">Aisle</span>
+                </div>
+                <div class="col-span-3 grid grid-cols-1 gap-1.5 sm:gap-2">
+                  ${seatBtn(base + 7)}
+                  ${seatBtn(base + 8)}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      mapEl.innerHTML = html;
+
+      document.getElementById('stat-available').textContent = countAvail - state.selectedSeats.length;
+      document.getElementById('stat-selected').textContent = state.selectedSeats.length;
+      document.getElementById('stat-booked').textContent = countBooked;
+      document.getElementById('stat-locked').textContent = countLocked;
+    }
+
+    /*************************************************************************
+     * 7. SEAT SELECTION & 5-MINUTE LOCK TIMER
+     *************************************************************************/
+    function toggleSeat(seatNo, berth) {
+      const idx = state.selectedSeats.findIndex(s => s.seatNo === seatNo);
+      if (idx > -1) {
+        state.selectedSeats.splice(idx, 1);
+        delete state.passengerData[seatNo];
+        if (state.selectedSeats.length === 0) {
+          stopLockTimer();
+        }
+      } else {
+        if (state.selectedSeats.length >= 6) {
+          showToast('Maximum 6 seats allowed per IRCTC booking.', 'error');
+          return;
+        }
+        state.selectedSeats.push({ seatNo, berth });
+        state.selectedSeats.sort((a, b) => a.seatNo - b.seatNo);
+        if (!state.passengerData[seatNo]) {
+          state.passengerData[seatNo] = {
+            name: '',
+            age: '',
+            gender: state.quota === 'LADIES' ? 'F' : 'M'
+          };
+        }
+        if (state.selectedSeats.length === 1) {
+          startLockTimer();
+        }
+      }
+      renderCoachMap();
+      renderBookingSummary();
+    }
+
+    function clearSelectedSeats(rerender = true) {
+      state.selectedSeats = [];
+      state.passengerData = {};
+      stopLockTimer();
+      if (rerender) {
+        renderCoachMap();
+        renderBookingSummary();
+      }
+    }
+
+    function startLockTimer() {
+      stopLockTimer();
+      state.lockSecondsRemaining = 300;
+      updateTimerDisplay();
+      document.getElementById('lock-timer-badge').classList.remove('hidden');
+
+      state.lockInterval = setInterval(() => {
+        state.lockSecondsRemaining--;
+        updateTimerDisplay();
+        if (state.lockSecondsRemaining <= 0) {
+          clearSelectedSeats(true);
+          showToast('Seat lock expired (5 mins). Please re-select your seats.', 'error');
+        }
+      }, 1000);
+    }
+
+    function stopLockTimer() {
+      if (state.lockInterval) {
+        clearInterval(state.lockInterval);
+        state.lockInterval = null;
+      }
+      state.lockSecondsRemaining = 0;
+      document.getElementById('lock-timer-badge').classList.add('hidden');
+    }
+
+    function updateTimerDisplay() {
+      const mins = String(Math.floor(state.lockSecondsRemaining / 60)).padStart(2, '0');
+      const secs = String(state.lockSecondsRemaining % 60).padStart(2, '0');
+      document.getElementById('lock-timer-text').textContent = `${mins}:${secs}`;
+    }
+
+    /*************************************************************************
+     * 8. BOOKING SUMMARY, PASSENGER FORM & FARE ENGINE
+     *************************************************************************/
+    function calculateFareBreakdown(paxCount, coach) {
+      if (paxCount === 0) {
+        return { baseFare: 0, charges: 0, tatkal: 0, gst: 0, convFee: 0, total: 0 };
+      }
+      const stops = Math.max(1, state.toIdx - state.fromIdx);
+      const baseFare = paxCount * coach.basePerStop * stops;
+      const charges = paxCount * (coach.resCharge + coach.sfCharge);
+      const tatkal = state.quota === 'TATKAL' ? paxCount * coach.tatkalCharge : 0;
+      const taxable = baseFare + charges + tatkal;
+      const gst = Math.round(taxable * coach.gstRate);
+      const convFee = Math.round(coach.convFee);
+      const total = taxable + gst + convFee;
+      return { baseFare, charges, tatkal, gst, convFee, total };
+    }
+
+    function renderBookingSummary() {
+      const seatsListEl = document.getElementById('selected-seats-list');
+      const clearBtn = document.getElementById('clear-selection-btn');
+      const paxSection = document.getElementById('passenger-form-section');
+      const paxContainer = document.getElementById('passenger-inputs-container');
+      const bookBtn = document.getElementById('book-now-btn');
+
+      const count = state.selectedSeats.length;
+
+      if (count === 0) {
+        seatsListEl.innerHTML = `<p class="text-xs text-slate-400 italic py-2">Click any available seat on the coach map to lock it for 5 minutes.</p>`;
+        clearBtn.classList.add('hidden');
+        paxSection.classList.add('hidden');
+        bookBtn.disabled = true;
+      } else {
+        clearBtn.classList.remove('hidden');
+        paxSection.classList.remove('hidden');
+        bookBtn.disabled = false;
+
+        seatsListEl.innerHTML = state.selectedSeats.map(s => `
+          <span class="inline-flex items-center gap-1.5 bg-orange-50 border border-orange-200 text-irctc-navy px-2.5 py-1 rounded-lg text-xs font-bold">
+            <span>${state.coachId}-${s.seatNo}</span>
+            <span class="bg-irctc-orange text-white text-[10px] px-1.5 py-0.2 rounded">${s.berth}</span>
+            <button onclick="toggleSeat(${s.seatNo}, '${s.berth}')" class="text-slate-400 hover:text-red-600 ml-0.5" aria-label="Remove seat">&times;</button>
+          </span>
+        `).join('');
+
+        paxContainer.innerHTML = state.selectedSeats.map((s, idx) => {
+          const p = state.passengerData[s.seatNo] || { name: '', age: '', gender: 'M' };
+          return `
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <div class="flex items-center justify-between text-xs font-bold text-irctc-navy">
+                <span>Passenger ${idx + 1}</span>
+                <span class="text-[11px] bg-blue-100 text-irctc-navy px-2 py-0.5 rounded-full">Seat ${s.seatNo} • ${s.berth}</span>
+              </div>
+              <input
+                type="text"
+                placeholder="Full Name (as per ID)"
+                value="${escapeHtml(p.name)}"
+                oninput="updatePassenger(${s.seatNo}, 'name', this.value)"
+                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium focus:border-irctc-navy focus:outline-none"
+              />
+              <div class="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  max="120"
+                  placeholder="Age"
+                  value="${escapeHtml(p.age)}"
+                  oninput="updatePassenger(${s.seatNo}, 'age', this.value)"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium focus:border-irctc-navy focus:outline-none"
+                />
+                <select
+                  onchange="updatePassenger(${s.seatNo}, 'gender', this.value)"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium focus:border-irctc-navy focus:outline-none"
+                >
+                  <option value="M" ${p.gender === 'M' ? 'selected' : ''}>Male</option>
+                  <option value="F" ${p.gender === 'F' ? 'selected' : ''}>Female</option>
+                  <option value="O" ${p.gender === 'O' ? 'selected' : ''}>Other</option>
+                </select>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const coach = COACHES.find(c => c.id === state.coachId);
+      const fare = calculateFareBreakdown(count, coach);
+
+      document.getElementById('fare-pax-count').textContent = count;
+      document.getElementById('fare-base').textContent = `₹${fare.baseFare.toLocaleString('en-IN')}`;
+      document.getElementById('fare-charges').textContent = `₹${fare.charges.toLocaleString('en-IN')}`;
+
+      const tatkalRow = document.getElementById('tatkal-row');
+      if (state.quota === 'TATKAL' && count > 0) {
+        tatkalRow.style.display = 'flex';
+        document.getElementById('fare-tatkal').textContent = `₹${fare.tatkal.toLocaleString('en-IN')}`;
+      } else {
+        tatkalRow.style.display = 'none';
+      }
+
+      document.getElementById('fare-gst').textContent = `₹${fare.gst.toLocaleString('en-IN')}`;
+      document.getElementById('fare-conv').textContent = `₹${fare.convFee.toLocaleString('en-IN')}`;
+      document.getElementById('fare-total').textContent = `₹${fare.total.toLocaleString('en-IN')}`;
+    }
+
+    function updatePassenger(seatNo, field, value) {
+      if (!state.passengerData[seatNo]) {
+        state.passengerData[seatNo] = { name: '', age: '', gender: 'M' };
+      }
+      state.passengerData[seatNo][field] = value;
+    }
+
+    function handleBookingSubmit() {
+      if (state.selectedSeats.length === 0) return;
+
+      const passengers = [];
+      for (let i = 0; i < state.selectedSeats.length; i++) {
+        const s = state.selectedSeats[i];
+        const p = state.passengerData[s.seatNo];
+        if (!p || !p.name.trim()) {
+          showToast(`Please enter Full Name for Passenger ${i + 1} (Seat ${s.seatNo}).`, 'error');
+          return;
+        }
+        const ageNum = parseInt(p.age, 10);
+        if (!ageNum || ageNum < 1 || ageNum > 120) {
+          showToast(`Please enter a valid Age for ${p.name.trim()}.`, 'error');
+          return;
+        }
+        passengers.push({
+          name: p.name.trim(),
+          age: ageNum,
+          gender: p.gender,
+          seatNo: s.seatNo,
+          berth: s.berth
+        });
+      }
+
+      // Commit segment reservation into live state
+      for (const s of state.selectedSeats) {
+        reservations.push({
+          trainId: state.trainId,
+          coachId: state.coachId,
+          seatNo: s.seatNo,
+          fromIdx: state.fromIdx,
+          toIdx: state.toIdx,
+          status: 'booked'
+        });
+      }
+
+      const train = TRAINS.find(t => t.id === state.trainId);
+      const coach = COACHES.find(c => c.id === state.coachId);
+      const fare = calculateFareBreakdown(passengers.length, coach);
+      const pnr = generatePnr();
+
+      const ticket = {
+        pnr,
+        trainId: train.id,
+        trainName: train.name,
+        coachId: coach.id,
+        cls: coach.cls,
+        quota: state.quota,
+        from: STATIONS[state.fromIdx],
+        to: STATIONS[state.toIdx],
+        date: state.travelDate,
+        passengers,
+        totalFare: fare.total,
+        bookedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+      };
+
+      state.myBookings.unshift(ticket);
+      clearSelectedSeats(false);
+      renderAll();
+      openEticketModal(ticket);
+      showToast(`Booking Confirmed! PNR: ${pnr}`, 'success');
+    }
+
+    function generatePnr() {
+      const prefix = ['4', '6', '8'][Math.floor(Math.random() * 3)];
+      let rest = '';
+      for (let i = 0; i < 9; i++) rest += Math.floor(Math.random() * 10);
+      return prefix + rest;
+    }
+
+    /*************************************************************************
+     * 9. MODALS: E-TICKET (WITH QR VISUAL), MY BOOKINGS, PNR LOOKUP
+     *************************************************************************/
+    function generateQrSvg(seedText) {
+      // Deterministic pseudo-QR matrix SVG for E-Ticket verification visual
+      let cells = '';
+      let hash = 0;
+      for (let i = 0; i < seedText.length; i++) {
+        hash = ((hash << 5) - hash) + seedText.charCodeAt(i);
+        hash |= 0;
+      }
+      const size = 11;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const isFinder = (r < 3 && c < 3) || (r < 3 && c >= size - 3) || (r >= size - 3 && c < 3);
+          const bit = isFinder || (((Math.abs(hash + r * 17 + c * 31) % 3) === 0));
+          if (bit) {
+            cells += `<rect x="${4 + c * 5}" y="${4 + r * 5}" width="4" height="4" fill="#213d77" />`;
+          }
+        }
+      }
+      return `<svg viewBox="0 0 64 64" class="w-16 h-16 border border-slate-200 rounded-lg bg-white p-0.5" xmlns="http://www.w3.org/2000/svg">${cells}</svg>`;
+    }
+
+    function openEticketModal(ticket) {
+      state.activeTicketPnr = ticket.pnr;
+
+      const logoSlot = document.getElementById('ticket-logo-slot');
+      if (state.customLogoDataUrl) {
+        logoSlot.innerHTML = `<img src="${state.customLogoDataUrl}" alt="IRCTC Logo" class="w-full h-full object-contain rounded-full" />`;
+      } else {
+        logoSlot.innerHTML = document.getElementById('default-irctc-svg').outerHTML;
+      }
+
+      const body = document.getElementById('eticket-body');
+      body.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-blue-50/70 border border-blue-100 rounded-xl p-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">PNR Number</p>
+            <p class="text-xl font-extrabold text-irctc-navy tracking-wider">${ticket.pnr}</p>
+            <span class="inline-block mt-1 bg-emerald-100 text-emerald-800 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">CONFIRMED (CNF)</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="text-right hidden sm:block">
+              <p class="text-[11px] text-slate-500">Quota: <strong>${ticket.quota || 'GENERAL'}</strong></p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Booked: ${ticket.bookedAt}</p>
+            </div>
+            ${generateQrSvg(ticket.pnr)}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-b border-slate-100 pb-4">
+          <div>
+            <p class="text-slate-400 font-semibold">Train No. / Name</p>
+            <p class="font-bold text-slate-800 mt-0.5">${ticket.trainId} ${ticket.trainName}</p>
+          </div>
+          <div>
+            <p class="text-slate-400 font-semibold">Journey Date</p>
+            <p class="font-bold text-slate-800 mt-0.5">${ticket.date}</p>
+          </div>
+          <div>
+            <p class="text-slate-400 font-semibold">Class / Coach</p>
+            <p class="font-bold text-slate-800 mt-0.5">${ticket.cls} • Coach ${ticket.coachId}</p>
+          </div>
+          <div>
+            <p class="text-slate-400 font-semibold">Total Fare</p>
+            <p class="font-bold text-irctc-orange mt-0.5">₹${ticket.totalFare.toLocaleString('en-IN')}</p>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+          <div>
+            <p class="text-[10px] font-bold uppercase text-slate-400">Boarding From</p>
+            <p class="text-sm font-extrabold text-irctc-navy">${ticket.from.name} (${ticket.from.code})</p>
+          </div>
+          <div class="text-irctc-orange font-bold text-lg px-2">→</div>
+          <div class="text-right">
+            <p class="text-[10px] font-bold uppercase text-slate-400">Reservation Upto</p>
+            <p class="text-sm font-extrabold text-irctc-navy">${ticket.to.name} (${ticket.to.code})</p>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Passenger & Exact Berth Details</h4>
+          <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-100 text-slate-600 font-bold">
+                <tr>
+                  <th class="px-3 py-2">#</th>
+                  <th class="px-3 py-2">Passenger Name</th>
+                  <th class="px-3 py-2">Age / Gender</th>
+                  <th class="px-3 py-2">Coach / Seat</th>
+                  <th class="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${ticket.passengers.map((p, idx) => `
+                  <tr class="bg-white">
+                    <td class="px-3 py-2 font-semibold text-slate-500">${idx + 1}</td>
+                    <td class="px-3 py-2 font-bold text-slate-800">${escapeHtml(p.name)}</td>
+                    <td class="px-3 py-2 text-slate-600">${p.age} / ${p.gender}</td>
+                    <td class="px-3 py-2 font-bold text-irctc-navy">${ticket.coachId} / ${p.seatNo} (${p.berth})</td>
+                    <td class="px-3 py-2 font-bold text-emerald-700">CNF</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('eticket-modal').classList.remove('hidden');
+    }
+
+    function openMyBookingsModal() {
+      const list = document.getElementById('my-bookings-list');
+      if (state.myBookings.length === 0) {
+        list.innerHTML = `<p class="text-sm text-slate-500 text-center py-8">No bookings found yet.</p>`;
+      } else {
+        list.innerHTML = state.myBookings.map((b, i) => `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-extrabold text-irctc-navy bg-blue-50 px-2 py-0.5 rounded">PNR: ${b.pnr}</span>
+                <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">CNF</span>
+              </div>
+              <p class="text-sm font-bold text-slate-800">${b.trainId} ${b.trainName} (${b.coachId} • ${b.cls})</p>
+              <p class="text-xs text-slate-500">${b.from.code} → ${b.to.code} • ${b.date} • ${b.passengers.length} Passenger(s)</p>
+            </div>
+            <div class="flex items-center justify-between sm:flex-col sm:items-end gap-2">
+              <span class="text-sm font-extrabold text-irctc-orange">₹${b.totalFare.toLocaleString('en-IN')}</span>
+              <button onclick="viewBookingTicket(${i})" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-irctc-navy text-white hover:bg-irctc-navyDark transition">
+                View E-Ticket
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+      document.getElementById('bookings-modal').classList.remove('hidden');
+    }
+
+    function viewBookingTicket(index) {
+      closeModal('bookings-modal');
+      openEticketModal(state.myBookings[index]);
+    }
+
+    function openPnrModal() {
+      document.getElementById('pnr-input').value = '';
+      document.getElementById('pnr-result').classList.add('hidden');
+      document.getElementById('pnr-modal').classList.remove('hidden');
+    }
+
+    function lookupPnr() {
+      const val = document.getElementById('pnr-input').value.trim();
+      const resultEl = document.getElementById('pnr-result');
+      const found = state.myBookings.find(b => b.pnr === val);
+
+      resultEl.classList.remove('hidden');
+      if (!found) {
+        resultEl.innerHTML = `<p class="text-red-600 font-semibold">PNR "${escapeHtml(val)}" not found. Try <strong>${state.myBookings[0]?.pnr || ''}</strong> or book a new ticket.</p>`;
+      } else {
+        resultEl.innerHTML = `
+          <div class="space-y-1.5">
+            <div class="flex justify-between items-center">
+              <span class="font-extrabold text-irctc-navy">${found.trainId} ${found.trainName}</span>
+              <span class="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">CONFIRMED</span>
+            </div>
+            <p class="text-xs text-slate-600">${found.from.name} (${found.from.code}) → ${found.to.name} (${found.to.code})</p>
+            <p class="text-xs text-slate-600">Date: <strong>${found.date}</strong> • Coach: <strong>${found.coachId}</strong></p>
+            <p class="text-xs text-slate-600">Seats: <strong>${found.seats ? found.seats.join(', ') : ''}</strong></p>
+          </div>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>
