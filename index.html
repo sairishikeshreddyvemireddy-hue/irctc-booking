@@ -1,96 +1,4 @@
-<p class="text-xs text-slate-700 pt-1">Seats: ${found.passengers.map(p => `${p.name} (${found.coachId}-${p.seatNo} ${p.berth})`).join(', ')}</p>
-          </div>
-        `;
-      }
-    }
-
-    function closeModal(id) {
-      document.getElementById(id).classList.add('hidden');
-    }
-
-    function switchNav(tab) {
-      if (tab === 'trains') {
-        closeModal('bookings-modal');
-        closeModal('pnr-modal');
-      }
-    }
-
-    /*************************************************************************
-     * 10. CUSTOM LOGO UPLOAD & UTILITIES
-     *************************************************************************/
-    function toggleSettingsMenu() {
-      document.getElementById('settings-menu').classList.toggle('hidden');
-    }
-
-    function handleLogoUpload(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        state.customLogoDataUrl = e.target.result;
-        document.getElementById('default-irctc-svg').classList.add('hidden');
-        const img = document.getElementById('custom-logo-img');
-        img.src = state.customLogoDataUrl;
-        img.classList.remove('hidden');
-        document.getElementById('reset-logo-btn').classList.remove('hidden');
-        document.getElementById('settings-menu').classList.add('hidden');
-        showToast('Custom IRCTC logo applied!', 'success');
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function resetDefaultLogo() {
-      state.customLogoDataUrl = null;
-      document.getElementById('custom-logo-img').classList.add('hidden');
-      document.getElementById('default-irctc-svg').classList.remove('hidden');
-      document.getElementById('reset-logo-btn').classList.add('hidden');
-      document.getElementById('logo-upload-input').value = '';
-      document.getElementById('settings-menu').classList.add('hidden');
-      showToast('Restored default IRCTC SVG emblem.', 'info');
-    }
-
-    function copyCurrentPnr() {
-      if (!state.activeTicketPnr) return;
-      const temp = document.createElement('textarea');
-      temp.value = state.activeTicketPnr;
-      document.body.appendChild(temp);
-      temp.select();
-      try {
-        document.execCommand('copy');
-        showToast(`PNR ${state.activeTicketPnr} copied to clipboard.`, 'success');
-      } catch (err) {
-        showToast('Could not copy PNR.', 'error');
-      }
-      document.body.removeChild(temp);
-    }
-
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toast-container');
-      const colors = {
-        success: 'bg-emerald-600 text-white',
-        error: 'bg-red-600 text-white',
-        info: 'bg-irctc-navy text-white',
-      };
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center justify-between gap-2 transition-all ${colors[type] || colors.info}`;
-      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 300);
-      }, 3200);
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-  </script>
-</body>
-</html><!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1594,12 +1502,95 @@
               <span class="font-extrabold text-irctc-navy">${found.trainId} ${found.trainName}</span>
               <span class="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">CONFIRMED</span>
             </div>
-            <p class="text-xs text-slate-600">${found.from.name} (${found.from.code}) → ${found.to.name} (${found.to.code})</p>
-            <p class="text-xs text-slate-600">Date: <strong>${found.date}</strong> • Coach: <strong>${found.coachId}</strong></p>
-            <p class="text-xs text-slate-600">Seats: <strong>${found.seats ? found.seats.join(', ') : ''}</strong></p>
+            <p class="text-xs text-slate-700 pt-1">Seats: ${found.passengers.map(p => `${p.name} (${found.coachId}-${p.seatNo} ${p.berth})`).join(', ')}</p>
           </div>
         `;
       }
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function switchNav(tab) {
+      if (tab === 'trains') {
+        closeModal('bookings-modal');
+        closeModal('pnr-modal');
+      }
+    }
+
+    /*************************************************************************
+     * 10. CUSTOM LOGO UPLOAD & UTILITIES
+     *************************************************************************/
+    function toggleSettingsMenu() {
+      document.getElementById('settings-menu').classList.toggle('hidden');
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        state.customLogoDataUrl = e.target.result;
+        document.getElementById('default-irctc-svg').classList.add('hidden');
+        const img = document.getElementById('custom-logo-img');
+        img.src = state.customLogoDataUrl;
+        img.classList.remove('hidden');
+        document.getElementById('reset-logo-btn').classList.remove('hidden');
+        document.getElementById('settings-menu').classList.add('hidden');
+        showToast('Custom IRCTC logo applied!', 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetDefaultLogo() {
+      state.customLogoDataUrl = null;
+      document.getElementById('custom-logo-img').classList.add('hidden');
+      document.getElementById('default-irctc-svg').classList.remove('hidden');
+      document.getElementById('reset-logo-btn').classList.add('hidden');
+      document.getElementById('logo-upload-input').value = '';
+      document.getElementById('settings-menu').classList.add('hidden');
+      showToast('Restored default IRCTC SVG emblem.', 'info');
+    }
+
+    function copyCurrentPnr() {
+      if (!state.activeTicketPnr) return;
+      const temp = document.createElement('textarea');
+      temp.value = state.activeTicketPnr;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand('copy');
+        showToast(`PNR ${state.activeTicketPnr} copied to clipboard.`, 'success');
+      } catch (err) {
+        showToast('Could not copy PNR.', 'error');
+      }
+      document.body.removeChild(temp);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        info: 'bg-irctc-navy text-white',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center justify-between gap-2 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
   </script>
 </body>
